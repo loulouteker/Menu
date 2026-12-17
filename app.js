@@ -4,9 +4,11 @@
 
   const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
   const REPAS = [
-    ["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["din", "Dîner"], ["snk", "Snacks / Goûters"], ["aut", "Autre"],
+    ["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["din", "Dîner"], ["snk", "Snacks / Goûters"],
   ];
   const NB_SEMAINES = 5;
+  // « Autre » n'existe plus dans le fichier Excel : on ne l'affiche que s'il contient encore quelque chose
+  const repasJour = (w, d) => ((data.planning[w] || {})[d] || {}).aut?.length ? [...REPAS, ["aut", "Autre"]] : REPAS;
   const LS_DATA = "menu.data";
   const LS_UI = "menu.ui";
 
@@ -153,7 +155,7 @@
       <div class="week">${JOURS.map((j, d) => `
         <section class="card day">
           <h3>${j}<small>${euro(dayCost(w, d))}</small></h3>
-          ${REPAS.map(([k, label]) => `
+          ${repasJour(w, d).map(([k, label]) => `
             <div class="meal">
               <div class="meal-head">${label}<button class="add" data-act="add" data-d="${d}" data-m="${k}" aria-label="Ajouter ${label} ${j}">+</button></div>
               ${cell(w, d, k).map((it, idx) => chip(it, d, k, idx)).join("")}
@@ -275,7 +277,7 @@
       .map((r) => `<button class="pick ${sel === r.id ? "sel" : ""}" data-id="${r.id}">${r.anti ? "🌿 " : ""}${esc(r.nom)} <span class="muted">· ${r.portions} p.</span></button>`).join("")
       || `<p class="muted">Aucune recette. Tu peux écrire un repas libre ci-dessous.</p>`;
     modal(`<div class="mbody">
-      <div class="mhead"><h2>${JOURS[d]} · ${REPAS.find((x) => x[0] === m)[1]}</h2><button class="close" data-close>✕</button></div>
+      <div class="mhead"><h2>${JOURS[d]} · ${(REPAS.find((x) => x[0] === m) || [m, "Autre"])[1]}</h2><button class="close" data-close>✕</button></div>
       <input type="search" id="pq" placeholder="Chercher une recette…" autofocus>
       <div class="picker-list" id="pl">${list("")}</div>
       <div class="form-grid">
@@ -521,8 +523,9 @@
     if (document.visibilityState === "visible" && OneDrive.connected() && !meta.dirty) pull({ silent: true });
   });
 
-  // Met à jour les recettes du modèle Excel quand une nouvelle version est publiée,
-  // en gardant le planning, les notes, les courses et les recettes ajoutées dans l'appli.
+  // Quand une nouvelle version du fichier Excel est publiée : remplace les recettes du modèle
+  // et le planning par ceux du fichier, en gardant les recettes ajoutées dans l'appli,
+  // les notes et les listes de courses.
   let base = null;
   async function migrate() {
     if (!base || (data.modele || 1) >= (base.modele || 1)) return false;
@@ -530,6 +533,7 @@
     const perso = data.recettes.filter((r) => !neufs.has(r.id) && !r.id.includes("-"));
     data.recettes = [...base.recettes, ...perso];
     data.parametres = base.parametres;
+    data.planning = structuredClone(base.planning || {});
     data.modele = base.modele;
     return true;
   }
